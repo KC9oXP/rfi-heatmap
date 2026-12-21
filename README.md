@@ -136,6 +136,12 @@ The phone keeps cellular data for the map tiles. Find the Pi's address in the ph
 
 The bottom line of the map shows `GPS OK · <source> · age`.
 
+## Updating
+
+```bash
+bash ~/rfi-heatmap/tools/update.sh     # git pull + restart; keeps config, gains, data
+```
+
 ## Running
 
 ```bash
