@@ -2,6 +2,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
@@ -15,12 +17,15 @@ jobs:
           python3 -m tests.test_dsp
       - name: Build zip
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          TAG="${{ github.event.release.tag_name || github.ref_name }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          VER="${TAG#v}"
           grep -q "__version__ = \"$VER\"" rfi_heatmap/__init__.py || { echo "version mismatch"; exit 1; }
           git archive --format=zip --prefix=rfi-heatmap/ -o rfi-heatmap.zip HEAD
       - name: Release notes from CHANGELOG
-        run: awk "/^## ${GITHUB_REF_NAME}/{f=1;next} /^## /{f=0} f" CHANGELOG.md > notes.md
+        run: awk "/^## ${TAG}/{f=1;next} /^## /{f=0} f" CHANGELOG.md > notes.md
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           files: rfi-heatmap.zip
           body_path: notes.md
