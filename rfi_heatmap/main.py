@@ -348,9 +348,16 @@ class App:
 
     async def exit_ui(self, req):
         # close the kiosk browser opened by tools/rfi-launch.sh (receivers keep running)
-        for pat in ("rfi-survey-browser", "rfi-kiosk"):
-            subprocess.run(["pkill", "-f", pat], check=False)
-        return web.json_response({"ok": True})
+        killed = []
+        for pat in ("rfi-survey-browser", "rfi-kiosk", "kiosk.*localhost:8080", "app=http://localhost:8080"):
+            r = subprocess.run(["pkill", "-f", pat], check=False)
+            if r.returncode == 0:
+                killed.append(pat)
+        if not killed:   # last resort: any browser showing this page in kiosk mode
+            for exe in ("chromium", "chromium-browser", "firefox", "firefox-esr"):
+                subprocess.run(["pkill", "-f", f"{exe}.*--kiosk"], check=False)
+        log.info("exit-ui: closed %s", killed or "kiosk browsers")
+        return web.json_response({"ok": True, "closed": killed})
 
     async def spot_page(self, req):
         return web.FileResponse(STATIC / "spot.html", headers={"Cache-Control": "no-cache"})

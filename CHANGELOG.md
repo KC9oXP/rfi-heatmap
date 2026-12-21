@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.1 — 2026-12-21
+- ✕ EXIT button on the main survey screen (top right); exit now closes the kiosk browser
+  reliably whichever browser (Chromium or Firefox) the desktop icon opened
+
 ## v0.1.0 — 2026-12-20
 First release.
 
