@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>RFI Spot Survey</title>
+<link rel="stylesheet" href="/static/vendor/leaflet.css">
+<style>
+:root { --bg:#11151c; --fg:#e8ecf2; --mut:#8a94a6; --acc:#ffb020; --ok:#2ecc71; --bad:#e74c3c; --card:#1b222d; --ln:#2d3747; }
+* { box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.2 system-ui,Roboto,sans-serif; overflow:hidden; }
+#wrap { display:flex; height:100vh; }
+#map { flex:1 1 auto; min-width:0; }
+#panel { flex:0 0 300px; display:flex; flex-direction:column; gap:5px; padding:5px; border-left:2px solid var(--ln); overflow:hidden; }
+button, select { background:#222a36; color:var(--fg); border:1px solid #39465a; border-radius:8px; font-size:14px; padding:0 8px; height:38px; }
+button:active { background:#39465a; }
+select { width:100%; }
+.row { display:flex; gap:5px; align-items:center; }
+.row > * { flex:1 1 0; min-width:0; }
+#status { font-size:11px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; height:14px; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--bad); margin-right:4px; }
+.dot.ok { background:var(--ok); }
+#measure { height:54px; font-size:20px; font-weight:800; background:#5a2a00; border:2px solid var(--acc); color:#fff; position:relative; overflow:hidden; }
+#measure .prog { position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(255,176,32,.45); }
+#measure span { position:relative; }
+#measure.busy { background:#3a2a00; }
+.chips button { height:34px; }
+.chips button.on { border-color:var(--acc); color:var(--acc); font-weight:700; }
+#live { display:flex; flex-direction:column; gap:2px; }
+.lv { display:flex; align-items:center; gap:5px; font-size:11px; height:16px; }
+.lv .n { width:92px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--mut); }
+.lv .b { flex:1; height:10px; background:var(--ln); border-radius:3px; overflow:hidden; }
+.lv .b > div { height:100%; width:0; }
+.lv .v { width:74px; text-align:right; font-variant-numeric:tabular-nums; }
+.flag { color:var(--bad); font-weight:800; }
+.btns button { height:42px; font-weight:700; font-size:13px; padding:0 4px; }
+#last { flex:1 1 auto; min-height:0; background:var(--card); border:1px solid var(--ln); border-radius:9px; padding:6px; display:flex; gap:8px; align-items:center; overflow:hidden; }
+#last .num { width:44px; height:44px; flex:0 0 auto; }
+#last .txt { font-size:12px; color:var(--mut); min-width:0; }
+#last .txt b { font-size:18px; color:var(--fg); }
+.num { border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; color:#000; }
+.pin { width:26px; height:26px; border-radius:50%; border:3px solid #fff; background:#e74c3c; box-shadow:0 0 0 3px rgba(231,76,60,.5); }
+.spm { border-radius:50%; border:2px solid #fff; color:#000; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 4px #000a; }
+.me { width:18px; height:18px; border-radius:50%; background:#1e90ff; border:3px solid #fff; }
+/* full-screen sheets with big scroll buttons instead of touch scrolling */
+.overlay { position:fixed; inset:0; z-index:3000; background:var(--bg); display:flex; flex-direction:column; }
+.overlay.hidden { display:none; }
+.ohead { flex:0 0 auto; display:flex; align-items:center; gap:6px; padding:5px 6px; border-bottom:2px solid var(--acc); }
+.ohead b { font-size:16px; flex:1; }
+.ohead button { height:42px; min-width:64px; font-weight:800; }
+.obody { flex:1 1 auto; display:flex; min-height:0; }
+.oscroll { flex:1 1 auto; overflow-y:auto; padding:6px; overscroll-behavior:contain; touch-action:pan-y; scroll-behavior:smooth; }
+.oarrows { flex:0 0 64px; display:flex; flex-direction:column; gap:6px; padding:6px 6px 6px 0; }
+.oarrows button { flex:1; font-size:26px; font-weight:800; }
+.hint { font-size:12px; color:var(--mut); }
+.sp { display:flex; align-items:center; gap:8px; padding:6px; border:1px solid var(--ln); border-radius:9px; margin-bottom:5px; background:var(--card); height:54px; }
+.sp.sel { border-color:var(--acc); }
+.sp .num { width:38px; height:38px; flex:0 0 auto; }
+.sp .txt { flex:1; min-width:0; font-size:12px; color:var(--mut); }
+.sp .txt b { color:var(--fg); font-size:15px; }
+.sp .del { flex:0 0 auto; height:40px; width:48px; color:var(--bad); }
+table { width:100%; border-collapse:collapse; font-size:13px; } td, th { padding:4px 5px; border-bottom:1px solid var(--ln); text-align:right; }
+td:first-child, th:first-child { text-align:left; }
+.rx { border:1px solid var(--ln); border-radius:10px; padding:6px; margin-bottom:8px; }
+.rx .top { display:flex; gap:8px; align-items:center; } .rx .nm { flex:1; font-weight:700; } .rx .val { font-size:18px; font-weight:800; }
+.rx .r2 { display:flex; gap:5px; align-items:center; margin-top:6px; }
+.rx input[type=range] { flex:1; height:38px; accent-color:var(--acc); }
+.rx .step { width:46px; font-size:22px; font-weight:800; }
+.rx .auto { width:70px; font-weight:800; }
+.rx .auto.busy { background:var(--acc); color:#000; }
+.el { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--mut); } .el span:first-child { width:44px; }
+.tune { display:flex; gap:5px; align-items:center; margin-top:6px; }
+.tune .fq { font-size:22px; font-weight:800; color:var(--acc); min-width:130px; font-variant-numeric:tabular-nums; }
+.tune input { width:100px; height:38px; font-size:18px; padding:0 6px; background:#222a36; color:var(--fg); border:1px solid #39465a; border-radius:8px; }
+.tune button { min-width:52px; }
+.presets { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; margin-top:6px; }
+.presets button { height:36px; font-size:13px; padding:0 2px; }
+.presets button.on { border-color:var(--acc); color:var(--acc); font-weight:800; }
+.notes { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-top:8px; }
+.notes button { height:44px; }
+#toast { position:fixed; left:50%; bottom:10px; transform:translateX(-50%); background:var(--acc); color:#000; font-weight:800;
+  padding:8px 14px; border-radius:10px; z-index:4000; display:none; }
+.leaflet-container { background:#2a3140; }
+#follow { position:absolute; left:10px; bottom:12px; z-index:1000; width:56px; height:56px; border-radius:50%; font-size:28px;
+  background:rgba(34,42,54,.92); border:2px solid #39465a; }
+#follow.on { border-color:#1e90ff; color:#1e90ff; }
+#autoBtn.on { background:#0c4a2a; border-color:var(--ok); color:#fff; font-weight:800; }
+#autoFt { flex:0 0 112px; }
+.leaflet-touch .leaflet-bar a { width:44px; height:44px; line-height:44px; font-size:24px; }
+</style>
+</head>
+<body>
+<div id="wrap" style="position:relative">
+  <div id="map"></div>
+  <button id="follow" title="Keep me centred">⌖</button>
+  <div id="panel">
+    <div id="status"><span class="dot" id="cdot"></span><span id="stxt">connecting…</span></div>
+    <button id="measure"><div class="prog"></div><span id="mtxt">TAP MAP TO MEASURE</span></button>
+    <div class="row chips" id="secs">
+      <button data-s="3">3 s</button><button data-s="5">5 s</button><button data-s="10">10 s</button><button data-s="20">20 s</button>
+    </div>
+    <div class="row"><button id="autoBtn">AUTO: OFF</button><select id="autoFt" title="Measure every"></select></div>
+    <div class="row"><select id="colorBy" title="Colour spots by"></select></div>
+    <div id="live"></div>
+    <div class="row btns"><button id="bGain">RADIO</button><button id="bList">SPOTS</button><button id="bBase">BASE</button><button id="bMore">MORE</button></div>
+    <div id="last"><div class="hint">No spots yet. Tap the map where you are to measure.</div></div>
+  </div>
+</div>
+
+<div id="ovGain" class="overlay hidden">
+  <div class="ohead"><b>Radio: frequency &amp; gain</b><button class="close" data-ov="ovGain">DONE</button></div>
+  <div class="obody"><div class="oscroll" id="gainScroll">
+    <div class="hint">Tap a band or type MHz. Then Auto gain (highest gain with no OVERLOAD).</div>
+    <div id="gainList"></div>
+  </div><div class="oarrows"><button data-up="gainScroll">▲</button><button data-dn="gainScroll">▼</button></div></div>
+</div>
+
+<div id="ovList" class="overlay hidden">
+  <div class="ohead"><b id="listTitle">Spots</b><button class="close" data-ov="ovList">DONE</button></div>
+  <div class="obody"><div class="oscroll" id="list"></div>
+    <div class="oarrows"><button data-up="list">▲</button><button data-dn="list">▼</button></div></div>
+</div>
+
+<div id="ovSpot" class="overlay hidden">
+  <div class="ohead"><b id="spTitle">Spot</b><button class="close" data-ov="ovSpot">DONE</button></div>
+  <div class="obody"><div class="oscroll" id="spScroll">
+    <div id="spBody"></div>
+    <div class="notes">
+      <button data-note="Pole">Pole</button><button data-note="Transformer">Transformer</button><button data-note="Car wash">Car wash</button><button data-note="">Clear note</button>
+    </div>
+  </div><div class="oarrows"><button data-up="spScroll">▲</button><button data-dn="spScroll">▼</button></div></div>
+</div>
+
+<div id="ovMore" class="overlay hidden">
+  <div class="ohead"><b>More</b><button class="close" data-ov="ovMore">DONE</button></div>
+  <div class="obody"><div class="oscroll" id="moreScroll">
+    <div class="row" style="margin-bottom:8px"><label style="font-size:14px"><input type="checkbox" id="autotap" style="transform:scale(1.4);margin:8px"> Measure as soon as I tap the map</label></div>
+    <div class="row" style="margin-bottom:8px"><label style="font-size:14px"><input type="checkbox" id="chkBlank" style="transform:scale(1.4);margin:8px"> Screen off while measuring (the screen itself makes noise)</label></div>
+    <div class="row" style="margin-bottom:8px"><button id="bCsv">Export spots CSV</button><button id="bKml">Export spots KML</button></div>
+    <div class="row" style="margin-bottom:8px"><button id="bMapMode">Satellite / streets</button><button id="bNew">Start new survey</button></div>
+    <div class="row" style="margin-bottom:8px"><button id="bReload">Reload</button><button id="bExit" style="border-color:var(--bad);color:var(--bad)">Exit to desktop</button></div>
+    <div class="hint" style="margin-bottom:8px">Exports land in ~/Downloads on the Pi.</div>
+    <div style="font-weight:800;margin:6px 0">Surveys (tap to open; new spots go into the open one)</div>
+    <div id="survList"></div>
+  </div><div class="oarrows"><button data-up="moreScroll">▲</button><button data-dn="moreScroll">▼</button></div></div>
+</div>
+
+<div id="toast"></div>
+
+<script src="/static/vendor/leaflet.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const ls = { get(k, d) { try { const v = localStorage.getItem("spot_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+             set(k, v) { try { localStorage.setItem("spot_" + k, JSON.stringify(v)); } catch (e) {} } };
+const S = { layers: [], latest: {}, status: {}, spots: [], pin: null, secs: ls.get("secs", 5), busy: false,
+            colorBy: ls.get("colorBy", null), auto: ls.get("auto", true), session: null, sel: null,
+            blank: ls.get("blank", true), follow: ls.get("follow", true), autoOn: false,
+            autoFt: ls.get("autoFt", 250), lastAuto: null };
+
+function turbo(x) { x = Math.max(0, Math.min(1, x));
+  const c = (o) => Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(4 * x - o))));
+  return `rgb(${c(3)},${c(2)},${c(1)})`; }
+function fmt(v, d) { return v == null || isNaN(v) ? "–" : Number(v).toFixed(d); }
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", 2200); }
+function layerOf(id) { return S.layers.find(l => l.id === id) || { id, name: id, kind: "iq" }; }
+
+// ---------------------------------------------------------------- map
+const map = L.map("map", { zoomControl: true, attributionControl: false, touchZoom: true, bounceAtZoomLimits: false,
+  tapTolerance: 20, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 }).setView([41.682, -85.977], 17);
+// A pinch or drag must never count as "tap here and measure".
+const gesture = { touches: 0, lastMulti: 0, lastMove: 0 };
+const mapEl = document.getElementById("map");
+mapEl.addEventListener("touchstart", (e) => { gesture.touches = e.touches.length; if (e.touches.length > 1) gesture.lastMulti = Date.now(); }, { passive: true });
+mapEl.addEventListener("touchmove", (e) => { if (e.touches.length > 1) gesture.lastMulti = Date.now(); }, { passive: true });
+mapEl.addEventListener("touchend", (e) => { if (gesture.touches > 1 || e.touches.length > 0) gesture.lastMulti = Date.now(); gesture.touches = e.touches.length; }, { passive: true });
+map.on("zoomstart movestart", () => { gesture.lastMove = Date.now(); });
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 });
+const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19 });
+let base = ls.get("base", "sat") === "sat" ? sat : osm; base.addTo(map);
+$("bMapMode").onclick = () => { map.removeLayer(base); base = base === sat ? osm : sat; base.addTo(map); ls.set("base", base === sat ? "sat" : "osm"); };
+const spotLayer = L.layerGroup().addTo(map);
+let pinMarker = null, meMarker = null;
+
+map.on("click", (e) => {
+  if (S.busy) return;
+  if (Date.now() - gesture.lastMulti < 700 || Date.now() - gesture.lastMove < 350) return;   // was a pinch/pan
+  setPin(e.latlng);
+  if (S.auto) measure(e.latlng);
+});
+function setPin(ll) {
+  S.pin = ll;
+  if (!pinMarker) pinMarker = L.marker(ll, { icon: L.divIcon({ className: "", html: '<div class="pin"></div>', iconSize: [26, 26] }), zIndexOffset: 2000 }).addTo(map);
+  else pinMarker.setLatLng(ll);
+  $("mtxt").textContent = "MEASURE";
+}
+
+// ---------------------------------------------------------------- spots
+function spotVal(s) {
+  const l = S.colorBy, d = (s.data || {})[l];
+  if (!d) return null;
+  if (layerOf(l).kind === "sweep") return d.rel_med != null ? Math.min(1, Math.max(0, d.rel_med / 20)) : null;
+  return d.score_med != null ? d.score_med / 100 : null;
+}
+function spotText(s) {
+  const d = (s.data || {})[S.colorBy];
+  if (!d) return "–";
+  const fq = d.freq_mhz != null ? ` @ ${d.freq_mhz} MHz` : "";
+  if (layerOf(S.colorBy).kind === "sweep") return (d.rel_med != null ? "+" + fmt(d.rel_med, 1) + " dB" : fmt(d.level_med, 1) + " dB");
+  return fmt(d.score_med, 0) + fq;
+}
+function drawSpots() {
+  spotLayer.clearLayers();
+  const list = $("list"); list.innerHTML = "";
+  // rank so the worst is obvious
+  const ranked = S.spots.map((s, i) => ({ s, i, v: spotVal(s) }));
+  const order = [...ranked].filter(r => r.v != null).sort((a, b) => b.v - a.v).map(r => r.s.id);
+  ranked.slice().reverse().forEach(({ s, i, v }) => {
+    const col = v == null ? "#777" : turbo(v);
+    const n = i + 1, rank = order.indexOf(s.id);
+    if (s.lat != null) {
+      const sz = 22 + Math.round((v || 0) * 16);
+      L.marker([s.lat, s.lon], { icon: L.divIcon({ className: "", html: `<div class="spm" style="width:${sz}px;height:${sz}px;background:${col}">${n}</div>`, iconSize: [sz, sz] }),
+        zIndexOffset: Math.round((v || 0) * 1000) }).on("click", (ev) => { L.DomEvent.stop(ev); openSpot(s.id); }).addTo(spotLayer);
+    }
+    const d = document.createElement("div");
+    d.className = "sp" + (S.sel === s.id ? " sel" : "");
+    d.innerHTML = `<div class="num" style="background:${col}">${n}</div><div class="txt"><b>${spotText(s)}</b>` +
+      `${rank === 0 && order.length > 1 ? ' <span style="color:var(--acc);font-weight:800">WORST</span>' : ""}<br>` +
+      `${new Date(s.t * 1000).toLocaleTimeString()} · ${s.secs}s${s.note ? " · " + s.note : ""}${s.lat == null ? " · no location" : ""}</div>` +
+      `<button class="del">✕</button>`;
+    d.onclick = () => openSpot(s.id);
+    d.querySelector(".del").onclick = (e) => { e.stopPropagation(); if (confirm(`Delete spot #${n}?`)) send({ type: "spot_delete", id: s.id }); };
+    list.appendChild(d);
+  });
+  if (!S.spots.length) list.innerHTML = '<div class="hint" style="padding:6px">No spots yet. Tap the map where you are standing to measure.</div>';
+  $("listTitle").textContent = `Spots (${S.spots.length}) – coloured by ${layerOf(S.colorBy).name}`;
+  drawLast(order);
+}
+function drawLast(order) {
+  const el = $("last");
+  if (!S.spots.length) { el.innerHTML = '<div class="hint">No spots yet. Tap the map where you are to measure.</div>'; return; }
+  const i = S.spots.length - 1, s = S.spots[i], v = spotVal(s);
+  const worstId = order && order.length ? order[0] : null, wi = S.spots.findIndex(x => x.id === worstId);
+  el.innerHTML = `<div class="num" style="background:${v == null ? "#777" : turbo(v)}">${i + 1}</div>` +
+    `<div class="txt">last spot<br><b>${spotText(s)}</b><br>` +
+    (wi >= 0 && S.spots.length > 1 ? `worst so far: <b style="font-size:13px;color:var(--acc)">#${wi + 1} (${spotText(S.spots[wi])})</b>` : "") + `</div>`;
+  el.onclick = () => openSpot(s.id);
+}
+function openSpot(id) {
+  const i = S.spots.findIndex(s => s.id === id); if (i < 0) return;
+  const s = S.spots[i]; S.sel = id;
+  if (s.lat != null) map.panTo([s.lat, s.lon]);
+  $("spTitle").textContent = `Spot #${i + 1}${s.note ? " – " + s.note : ""}`;
+  let h = `<div class="hint">${new Date(s.t * 1000).toLocaleString()} · ${s.secs}s measurement` +
+    (s.lat != null ? ` · ${s.lat.toFixed(6)}, ${s.lon.toFixed(6)}` : " · no location") + `</div>`;
+  h += `<table><tr><th>Receiver</th><th>MHz</th><th>Arc score</th><th>max</th><th>Level</th><th>vs base</th><th>120 Hz</th><th>imp</th></tr>`;
+  for (const l of S.layers) {
+    const d = s.data[l.id]; if (!d) continue;
+    const ovl = d.ovl_max > 1e-4 ? ' <span style="color:var(--bad)">OVL</span>' : "";
+    h += `<tr><td>${l.name}${ovl}</td><td>${d.freq_mhz != null ? d.freq_mhz : "–"}</td><td><b>${fmt(d.score_med, 0)}</b></td><td>${fmt(d.score_max, 0)}</td><td>${fmt(d.level_med, 1)}</td>` +
+      `<td>${d.rel_med != null ? (d.rel_med >= 0 ? "+" : "") + fmt(d.rel_med, 1) : "–"}</td><td>${fmt(d.sync_med, 1)}</td><td>${fmt(d.imp_med, 1)}</td></tr>`;
+  }
+  $("spBody").innerHTML = h + "</table>";
+  $("ovList").classList.add("hidden");
+  $("ovSpot").classList.remove("hidden");
+  drawSpots();
+}
+document.querySelectorAll("#ovSpot [data-note]").forEach(b => b.onclick = () => {
+  const s = S.spots.find(x => x.id === S.sel); if (!s) return;
+  s.note = b.dataset.note; send({ type: "spot_note", id: s.id, note: s.note });
+  $("ovSpot").classList.add("hidden"); drawSpots();
+  toast(b.dataset.note ? "Tagged: " + b.dataset.note : "Note cleared");
+});
+
+// ---------------------------------------------------------------- measure
+function gpsOk() { const g = S.status.gps || {}; return !!g.ok; }
+function measure(tapLatLng) {
+  if (S.busy) return;
+  if (!ws || ws.readyState !== 1) return toast("Not connected to the receiver app");
+  let lat = null, lon = null;
+  if (tapLatLng) { lat = tapLatLng.lat; lon = tapLatLng.lng; }          // tapped spot wins, this once
+  else if (gpsOk()) { lat = null; lon = null; }                          // server uses mid-measurement GPS
+  else if (S.pin) { lat = S.pin.lat; lon = S.pin.lng; }
+  else return toast("No GPS yet: tap the map where you are");
+  if (!tapLatLng && gpsOk()) { const g = S.status.gps; S.lastAuto = [g.lat, g.lon]; }
+  send({ type: "measure", secs: S.secs, lat, lon, blank: S.blank });
+}
+$("measure").onclick = () => measure();
+function onCapture(m) {
+  const btn = $("measure"), prog = btn.querySelector(".prog");
+  if (m.state === "start") {
+    S.busy = true; btn.classList.add("busy");
+    const t0 = performance.now(), dur = (m.secs + (m.blank ? 2.6 : 0.6)) * 1000;
+    const tick = () => {
+      if (!S.busy) return;
+      const f = Math.min(1, (performance.now() - t0) / dur);
+      prog.style.width = (f * 100) + "%";
+      $("mtxt").textContent = `MEASURING… ${Math.max(0, Math.ceil((dur - (performance.now() - t0)) / 1000))}`;
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } else {
+    S.busy = false; btn.classList.remove("busy"); prog.style.width = "0";
+    if (gpsOk() && pinMarker) { map.removeLayer(pinMarker); pinMarker = null; S.pin = null; }
+    setMeasureText();
+  }
+}
+function setSecs(s) { S.secs = s; ls.set("secs", s); document.querySelectorAll("#secs button").forEach(b => b.classList.toggle("on", Number(b.dataset.s) === s)); }
+document.querySelectorAll("#secs button").forEach(b => b.onclick = () => setSecs(Number(b.dataset.s)));
+setSecs(S.secs);
+$("autotap").checked = S.auto;
+$("chkBlank").checked = S.blank;
+$("chkBlank").onchange = (e) => { S.blank = e.target.checked; ls.set("blank", S.blank); };
+$("autotap").onchange = (e) => { S.auto = e.target.checked; ls.set("auto", S.auto); };
+$("colorBy").onchange = (e) => { S.colorBy = e.target.value; ls.set("colorBy", S.colorBy); drawSpots(); };
+
+// ---------------------------------------------------------------- live bars
+function buildLive() {
+  $("live").innerHTML = S.layers.map(l => `<div class="lv" id="lv_${CSS.escape(l.id)}"><span class="n">${l.name}</span><div class="b"><div></div></div><span class="v">–</span></div>`).join("");
+  $("colorBy").innerHTML = S.layers.map(l => `<option value="${l.id}">colour: ${l.name}</option>`).join("");
+  if (!S.layers.find(l => l.id === S.colorBy)) {
+    const pick = S.layers.find(l => /uhf/i.test(l.id)) || S.layers.find(l => /vhf/i.test(l.id)) || S.layers[0];
+    S.colorBy = pick ? pick.id : null;
+  }
+  $("colorBy").value = S.colorBy;
+}
+function updateLive(id) {
+  const el = document.getElementById("lv_" + id); if (!el) return;
+  const p = S.latest[id] || {}, l = layerOf(id), st = ((S.status.ch || {})[id]) || {};
+  let f, txt;
+  if (l.kind === "sweep") { f = p.rel != null ? p.rel / 20 : 0; txt = p.rel != null ? (p.rel >= 0 ? "+" : "") + fmt(p.rel, 1) + " dB" : fmt(p.level, 0) + " dB"; }
+  else { f = (p.score || 0) / 100; txt = `${fmt(p.score, 0)} · ${p.rel != null ? (p.rel >= 0 ? "+" : "") + fmt(p.rel, 0) : fmt(p.level, 0)}dB`; }
+  if (st.state === "error") txt = '<span class="flag">ERR</span>';
+  else if (p.ovl > 1e-4) txt = '<span class="flag">OVERLOAD</span>';
+  const b = el.querySelector(".b > div"); b.style.width = Math.max(2, Math.min(100, f * 100)) + "%"; b.style.background = turbo(f);
+  el.querySelector(".v").innerHTML = txt;
+}
+
+// ---------------------------------------------------------------- gain sheet
+const gp = { built: "", drag: null };
+const PRESETS = [[1.9, "160m 1.9"], [3.3, "3.3"], [3.8, "80m 3.8"], [7.2, "40m 7.2"], [14.2, "20m 14.2"], [28.5, "10m 28.5"],
+  [50.3, "6m 50.3"], [120, "120"], [140, "140"], [222, "222"], [432, "432"], [915, "915"]];
+$("bGain").onclick = () => { $("ovGain").classList.remove("hidden"); gp.built = ""; renderGain(); };
+document.querySelectorAll(".close").forEach(b => b.onclick = () => $(b.dataset.ov).classList.add("hidden"));
+document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const e = $(b.dataset.up); e.scrollBy({ top: -e.clientHeight * 0.8 }); });
+document.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => { const e = $(b.dataset.dn); e.scrollBy({ top: e.clientHeight * 0.8 }); });
+$("bList").onclick = () => { drawSpots(); $("ovList").classList.remove("hidden"); };
+$("bExit").onclick = () => { if (confirm("Close the survey screen? (receivers keep running)")) { fetch("/api/exit-ui", { method: "POST" }).catch(() => {}); setTimeout(() => window.close(), 300); } };
+$("bMore").onclick = () => { $("ovMore").classList.remove("hidden"); loadSurveys(); };
+async function loadSurveys() {
+  const r = await fetch("/api/sessions").then(r => r.json());
+  $("survList").innerHTML = r.sessions.filter(s => s.n || s.spots || s.id === r.current).map(s =>
+    `<div class="sp ${s.id === r.current ? "sel" : ""}" data-id="${s.id}"><div class="num" style="background:${s.id === r.current ? "var(--acc)" : "#556"}">${s.id}</div>` +
+    `<div class="txt"><b>${s.spots} spots</b>${s.id === r.current ? ' <span style="color:var(--acc)">OPEN</span>' : ""}<br>` +
+    `${new Date(s.started * 1000).toLocaleString()} · ${s.n} readings</div></div>`).join("");
+  document.querySelectorAll("#survList .sp").forEach(el => el.onclick = () => {
+    send({ type: "resume_session", id: Number(el.dataset.id) });
+    $("ovMore").classList.add("hidden");
+  });
+}
+
+$("bReload").onclick = () => location.reload();
+$("bBase").onclick = () => { if (confirm("Set baseline now? (do this at a quiet spot)")) send({ type: "baseline" }); };
+$("bNew").onclick = () => { if (confirm("Start a new survey? Old spots stay saved.")) { send({ type: "new_session", name: "Survey " + new Date().toLocaleString() }); $("ovMore").classList.add("hidden"); } };
+$("bCsv").onclick = () => location.href = `/api/spots/export/csv?session=${S.session}`;
+$("bKml").onclick = () => location.href = `/api/spots/export/kml?session=${S.session}&layer=${encodeURIComponent(S.colorBy || "")}`;
+function ovlOf(rx) { let o = null; for (const id in S.latest) if (id === rx || id.startsWith(rx + ":")) { const v = S.latest[id].ovl; if (v != null) o = Math.max(o || 0, v); } return o; }
+function renderGain() {
+  if ($("ovGain").classList.contains("hidden")) return;
+  const rx = S.status.rx || {};
+  const sig = Object.keys(rx).map(k => k + JSON.stringify(Object.keys(((rx[k].gain || {}).elements) || {}))).join("|");
+  if (sig !== gp.built) { buildGain(rx); gp.built = sig; }
+  for (const id in rx) {
+    const g = rx[id].gain || {}, c = document.getElementById("rx_" + id); if (!c) continue;
+    const o = ovlOf(id);
+    c.querySelector(".nm").textContent = rx[id].name;
+    if (rx[id].tunable && rx[id].freq) {
+      const mhz = rx[id].freq / 1e6;
+      c.querySelector(".fq").textContent = mhz.toFixed(mhz < 100 ? 3 : 2) + " MHz";
+      c.querySelectorAll("[data-f]").forEach(b => b.classList.toggle("on", Math.abs(Number(b.dataset.f) - mhz) < 0.0005));
+    }
+    c.querySelector(".st").innerHTML = rx[id].state === "error" ? '<b style="color:var(--bad)">ERR</b>' : o == null ? "" :
+      o > 1e-4 ? '<b style="color:var(--bad)">OVERLOAD</b>' : '<b style="color:var(--ok)">clean</b>';
+    if (g.overall) {
+      const sl = c.querySelector("input.ov"); if (gp.drag !== sl) sl.value = g.overall.val;
+      c.querySelector(".val").textContent = fmt(gp.drag === sl ? sl.value : g.overall.val, 1) + " dB";
+      const a = c.querySelector(".auto"); a.classList.toggle("busy", !!g.auto); a.textContent = g.auto ? "AUTO…" : "Auto";
+    }
+    for (const n in (g.elements || {})) {
+      const r = c.querySelector(`.el[data-el="${n}"]`); if (!r) continue;
+      const sl = r.querySelector("input"); if (gp.drag !== sl) sl.value = g.elements[n].val;
+      r.querySelector(".ev").textContent = gp.drag === sl ? sl.value : g.elements[n].val;
+    }
+  }
+}
+function buildGain(rx) {
+  const L_ = $("gainList"); L_.innerHTML = "";
+  for (const id in rx) {
+    const r = rx[id], g = r.gain || {}, d = document.createElement("div");
+    d.className = "rx"; d.id = "rx_" + id;
+    let h = `<div class="top"><span class="nm">${r.name}</span><span class="st"></span>${g.overall ? '<span class="val">–</span>' : ""}</div>`;
+    if (r.tunable) {
+      h += `<div class="tune"><span class="fq">–</span><input class="fin" type="number" inputmode="decimal" step="0.001" min="0.5" max="6000" placeholder="MHz">` +
+           `<button class="go">TUNE</button></div>` +
+           `<div class="tune"><button data-d="-1">−1</button><button data-d="-0.1">−0.1</button><button data-d="0.1">+0.1</button><button data-d="1">+1</button><span class="hint">MHz</span></div>` +
+           `<div class="presets">${PRESETS.map(p => `<button data-f="${p[0]}">${p[1]}</button>`).join("")}</div>`;
+    }
+    if (g.overall) h += `<div class="r2"><button class="step dn">−</button><input class="ov" type="range" min="${g.overall.min}" max="${g.overall.max}" step="${g.overall.step}" value="${g.overall.val}"><button class="step up">+</button><button class="auto">Auto</button></div>`;
+    for (const n in (g.elements || {})) { const e = g.elements[n];
+      h += `<div class="el" data-el="${n}"><span>${n}</span><input type="range" min="${e.min}" max="${e.max}" step="${e.step}" value="${e.val}" style="flex:1"><span class="ev">${e.val}</span></div>`; }
+    d.innerHTML = h;
+    if (r.tunable) {
+      const tune = (mhz) => { mhz = Math.round(mhz * 10000) / 10000; if (mhz > 0.1) { send({ type: "tune", ch: id, mhz }); toast(`Tuning to ${mhz} MHz`); } };
+      d.querySelector(".go").onclick = () => tune(Number(d.querySelector(".fin").value));
+      d.querySelector(".fin").addEventListener("keydown", (e) => { if (e.key === "Enter") tune(Number(e.target.value)); });
+      d.querySelectorAll("[data-d]").forEach(b => b.onclick = () => tune((S.status.rx[id].freq / 1e6) + Number(b.dataset.d)));
+      d.querySelectorAll("[data-f]").forEach(b => b.onclick = () => tune(Number(b.dataset.f)));
+    }
+    if (g.overall) {
+      const sl = d.querySelector("input.ov");
+      const bump = (k) => { const v = Math.min(g.overall.max, Math.max(g.overall.min, Number(sl.value) + 3 * k)); sl.value = v; send({ type: "gain", ch: id, value: v }); };
+      d.querySelector(".dn").onclick = () => bump(-1); d.querySelector(".up").onclick = () => bump(1);
+      d.querySelector(".auto").onclick = () => send({ type: "autogain", ch: id });
+      hook(sl, v => send({ type: "gain", ch: id, value: Number(v) }), v => d.querySelector(".val").textContent = fmt(v, 1) + " dB");
+    }
+    d.querySelectorAll(".el").forEach(row => { const sl = row.querySelector("input");
+      hook(sl, v => send({ type: "gain", ch: id, value: Number(v), element: row.dataset.el }), v => row.querySelector(".ev").textContent = v); });
+    L_.appendChild(d);
+  }
+}
+function hook(sl, commit, preview) {
+  sl.addEventListener("pointerdown", () => gp.drag = sl);
+  sl.addEventListener("input", () => { gp.drag = sl; preview(sl.value); });
+  sl.addEventListener("change", () => { commit(sl.value); setTimeout(() => { if (gp.drag === sl) gp.drag = null; }, 1500); });
+}
+
+// ---------------------------------------------------------------- websocket
+let ws = null;
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function connect() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => $("cdot").classList.add("ok");
+  ws.onclose = () => { $("cdot").classList.remove("ok"); $("stxt").textContent = "receiver app not running – retrying…"; setTimeout(connect, 2000); };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.type === "hello") { S.layers = m.layers; buildLive(); loadSpots(true); }
+    else if (m.type === "meas") { S.latest[m.ch] = m; updateLive(m.ch); }
+    else if (m.type === "layers") { S.layers = m.layers; buildLive(); drawSpots(); }
+    else if (m.type === "status") { onStatus(m); }
+    else if (m.type === "capture") onCapture(m);
+    else if (m.type === "spot") { S.spots.push(m.spot); S.sel = m.spot.id; drawSpots(); toast(`Spot #${S.spots.length} saved: ${spotText(m.spot)}`); }
+    else if (m.type === "spot_deleted") { S.spots = S.spots.filter(s => s.id !== m.id); drawSpots(); }
+    else if (m.type === "baseline_set") toast(`Baseline set on ${Object.keys(m.values).length} receiver(s)`);
+    else if (m.type === "session") { S.session = m.session; loadSpots(true).then(() => toast(`Survey ${m.session} open: ${S.spots.length} spots`)); }
+  };
+}
+function onStatus(m) {
+  S.status = m; S.session = m.session;
+  const g = m.gps || {};
+  $("stxt").textContent = `survey ${m.session} · ${S.spots.length} spots · GPS ${g.ok ? "OK (" + g.src + ")" : "off – tap map for location"}`;
+  if (g.ok) {
+    if (!meMarker) meMarker = L.marker([g.lat, g.lon], { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 3000 }).addTo(map);
+    else meMarker.setLatLng([g.lat, g.lon]);
+    if (S.follow && Date.now() - gesture.lastMulti > 3000) map.panTo([g.lat, g.lon], { animate: true, duration: 0.4 });
+    autoTick(g);
+  } else if (S.autoOn) { $("autoBtn").textContent = "AUTO: NO GPS"; }
+  if (!S.busy) setMeasureText();
+  for (const id in (m.ch || {})) updateLive(id);
+  renderGain();
+}
+// ---------------------------------------------------------------- GPS follow + auto-measure
+function setMeasureText() {
+  if (S.busy) return;
+  $("mtxt").textContent = gpsOk() ? "MEASURE HERE (GPS)" : (S.pin ? "PRESS TO MEASURE" : "TAP MAP TO MEASURE");
+}
+function setFollow(on) { S.follow = on; ls.set("follow", on); $("follow").classList.toggle("on", on);
+  if (on && gpsOk()) map.panTo([S.status.gps.lat, S.status.gps.lon]); }
+$("follow").onclick = () => setFollow(!S.follow);
+map.on("dragstart", () => { if (S.follow) setFollow(false); });
+setFollow(S.follow);
+
+const FT_CHOICES = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2640, 5280];
+function fillFt() {
+  const opts = FT_CHOICES.includes(S.autoFt) ? FT_CHOICES : [...FT_CHOICES, S.autoFt].sort((a, b) => a - b);
+  $("autoFt").innerHTML = opts.map(f => `<option value="${f}">every ${f} ft</option>`).join("") + `<option value="custom">custom…</option>`;
+  $("autoFt").value = String(S.autoFt);
+}
+fillFt();
+$("autoFt").onchange = (e) => {
+  if (e.target.value === "custom") {
+    const v = Number(prompt("Measure every how many feet?", S.autoFt));
+    if (v >= 10 && v <= 50000) S.autoFt = Math.round(v);
+  } else S.autoFt = Number(e.target.value);
+  ls.set("autoFt", S.autoFt); fillFt(); S.lastAuto = null;
+};
+$("autoBtn").onclick = () => {
+  S.autoOn = !S.autoOn; S.lastAuto = null;
+  $("autoBtn").classList.toggle("on", S.autoOn);
+  $("autoBtn").textContent = S.autoOn ? "AUTO: ON" : "AUTO: OFF";
+  if (S.autoOn && !gpsOk()) toast("AUTO needs GPS. It will start when GPS has a fix.");
+};
+function distFt(a, b) {
+  const R = 20902231, la1 = a[0] * Math.PI / 180, la2 = b[0] * Math.PI / 180;
+  const dla = la2 - la1, dlo = (b[1] - a[1]) * Math.PI / 180;
+  const x = Math.sin(dla / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dlo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function autoTick(g) {
+  if (!S.autoOn) return;
+  const here = [g.lat, g.lon];
+  if (!S.lastAuto) { if (!S.busy) measure(); return; }
+  const d = distFt(S.lastAuto, here), left = Math.max(0, S.autoFt - d);
+  $("autoBtn").textContent = S.busy ? "AUTO: MEASURING" : `AUTO: next in ${Math.round(left)} ft`;
+  if (!S.busy && d >= S.autoFt) measure();
+}
+
+async function loadSpots(recenter) {
+  const r = await fetch("/api/spots").then(r => r.json());
+  S.spots = r.spots; S.session = r.session;
+  drawSpots();
+  if (recenter) {
+    const last = [...S.spots].reverse().find(s => s.lat != null);
+    const c = ls.get("center", null);
+    if (last) map.setView([last.lat, last.lon], ls.get("zoom", 17));
+    else if (c) map.setView(c, ls.get("zoom", 17));
+    else map.setView(r.center, 16);
+  }
+}
+map.on("moveend", () => { const c = map.getCenter(); ls.set("center", [c.lat, c.lng]); ls.set("zoom", map.getZoom()); });
+connect();
+</script>
+</body>
+</html>

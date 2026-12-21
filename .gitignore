@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+config.yaml
+config.yaml.bak*
+cert.pem
+key.pem
+*.db
+*.sdriq
+*.cu8
+*.cs8
+*.cs16
+*.cf32
+rfi-data/

@@ -1,0 +1,101 @@
+# RFI heat map configuration.  Copy to config.yaml (install.sh does this) and edit.
+# Find your device strings with:   python3 -m rfi_heatmap --list
+#
+# IMPORTANT: gains are FIXED (no AGC) so levels can be compared from place to place.
+# Set them once at home: noise floor a few dB above the dongle's own floor, and
+# no OVERLOAD flag on the tiles when you drive past broadcast/cell sites.
+
+data_dir: ~/rfi-data
+
+web:
+  port: 8080            # http://<pi>:8080/
+  https_port: 8443      # https://<pi>:8443/  (needed if the phone browser supplies GPS)
+  cert: ~/rfi-heatmap/cert.pem
+  key:  ~/rfi-heatmap/key.pem
+
+gps:
+  max_age: 3.0          # seconds; older fixes are not attached to measurements
+  # Android app that runs an NMEA TCP *server* (e.g. "Share GPS", "GPS 2 IP"-type apps).
+  # host: auto = the phone (Pi's default gateway on the phone hotspot). Set port to what the app shows.
+  nmea_tcp: {enabled: true, host: auto, port: 50000}
+  # Android app that *sends* NMEA over UDP to the Pi.  10110 is the standard NMEA port.
+  nmea_udp: {enabled: true, port: 10110}
+  # Phone GPS over Bluetooth (SPP). Pair the phone with the Pi first (see README),
+  # run an Android app that serves NMEA over Bluetooth, put the phone's MAC here.
+  bluetooth: {enabled: false, mac: "AA:BB:CC:DD:EE:FF", channel: auto}
+  # Local gpsd (only if you later add a USB/Bluetooth GPS)
+  gpsd: {enabled: false, host: 127.0.0.1, port: 2947}
+
+# Arc detector tuning (defaults shown). Leave alone until we've looked at real recordings.
+arc:
+  nfft: 256             # FFT frame -> ~125 us time resolution at 2 MS/s
+  emit_interval: 0.5    # s between map points
+  sync_window: 2.0      # s of history for the 60/120 Hz test
+  imp_lo: 3.0
+  imp_hi: 15.0
+  sync_lo: 5.0
+  sync_hi: 16.0
+
+channels:
+  # ---- HF: confirms it's the same noise you have at home. Poor for location. ----
+  - id: hf
+    name: "HF 3.3 MHz (SDRplay)"
+    type: soapy
+    device: "driver=sdrplay"
+    freq: 3.3e6           # 2.5-4.1 MHz usable (80 m and just below)
+    rate: 2.0e6
+    # SDRplay: IFGR = IF gain REDUCTION (20-59, bigger = less gain); RFGR = LNA state
+    gains: {IFGR: 40, RFGR: 2}
+    # antenna: "Antenna C"     # RSPdx/RSP2: pick the port your HF whip is on
+    settings: {rfnotch_ctrl: "true", dabnotch_ctrl: "false"}   # FM/broadcast notch on
+
+  # ---- VHF: the classic utility "drive-by" band. Narrows to a few poles. ----
+  - id: vhf
+    name: "VHF 140 MHz (Airspy)"
+    type: soapy
+    device: "driver=airspy"
+    freq: 140.0e6
+    rate: 2.5e6           # nearest supported rate is used (Mini: 3 MS/s)
+    gain: 30              # 0-45 (linearity gain)
+
+  # ---- UHF: the pinpointing band. Usually only heard within a few hundred feet. ----
+  - id: uhf
+    name: "UHF 432 MHz (RTL v4)"
+    type: soapy
+    device: "driver=rtlsdr"   # add ,serial=XXXXXXXX if you have more than one RTL
+    freq: 432.0e6
+    rate: 2.048e6
+    gain: 38.6
+    settings: {biastee: "false"}
+
+  # ---- Optional second RTL on upper UHF (only strong arcs reach here) ----
+  - id: uhf900
+    name: "UHF 915 MHz (RTL #2)"
+    enabled: false
+    type: soapy
+    device: "driver=rtlsdr,serial=00000002"
+    freq: 915.0e6
+    rate: 2.048e6
+    gain: 40.2
+
+  # ---- HackRF wide sweep: broadband rise per segment, up to microwave ----
+  - id: sweep
+    name: "HackRF"
+    type: sweep
+    lna_gain: 32          # 0-40, steps of 8
+    vga_gain: 20          # 0-62, steps of 2
+    amp: false            # 14 dB front-end amp; risky near strong transmitters
+    bin_width: 500000
+    segments:             # MHz; each becomes its own map layer
+      - [30, 88]
+      - [108, 174]
+      - [174, 470]
+      - [470, 1000]
+      - [1000, 2000]
+      - [2000, 3000]
+
+# --sim mode: where the fake drive happens (any lat/lon)
+sim:
+  lat: 41.6820
+  lon: -85.9767
+  speed_mps: 11

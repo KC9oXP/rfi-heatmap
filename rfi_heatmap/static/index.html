@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#11151c">
+<title>RFI Heat Map</title>
+<link rel="stylesheet" href="/static/vendor/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<header id="top">
+  <select id="layerSel" title="Receiver / band"></select>
+  <select id="metricSel" title="What to colour by">
+    <option value="score">Arc score</option>
+    <option value="rel">Level vs baseline</option>
+    <option value="level">Level (raw)</option>
+    <option value="sync">120 Hz lock</option>
+    <option value="imp">Impulsiveness</option>
+  </select>
+  <select id="cellSel" title="Grid size">
+    <option value="10">10 m</option>
+    <option value="25" selected>25 m</option>
+    <option value="50">50 m</option>
+    <option value="100">100 m</option>
+  </select>
+</header>
+
+<div id="side">
+  <button id="btnFollow" class="on" title="Follow vehicle">⊕</button>
+  <button id="btnMark" title="Drop a mark here">MARK</button>
+  <button id="btnGain" title="Receiver gain">GAIN</button>
+  <button id="btnClick" title="Geiger clicks for the selected layer">🔇</button>
+  <button id="btnMenu" title="Menu">☰</button>
+</div>
+
+<div id="legend"></div>
+
+<footer id="bottom">
+  <div class="statusrow"><span id="conn" class="pill bad">offline</span><div id="gpsline">GPS: waiting…</div></div>
+  <div id="tiles"></div>
+</footer>
+
+<div id="gainPanel" class="hidden">
+  <div class="gp-head"><b>Receiver gain</b>
+    <span class="hint">Highest gain with no OVERLOAD. Auto does that for you (takes ~10 s).</span>
+    <button id="btnGainClose">✕</button></div>
+  <div id="gainList"></div>
+</div>
+
+<div id="menu" class="hidden">
+  <div class="menu-inner">
+    <div class="row"><b>Session</b> <span id="sessName"></span> <button id="btnClose">✕</button></div>
+
+    <div class="row">
+      <button id="btnBaseline">Set baseline (all)</button>
+      <span class="hint">Park somewhere quiet, engine running, then press. Levels are then shown in dB above this.</span>
+    </div>
+
+    <div class="row">
+      <label><input type="checkbox" id="chkPhoneGps"> Use this phone's GPS (browser)</label>
+      <span class="hint" id="gpsHint"></span>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="chkWake"> Keep screen on</label>
+    </div>
+
+    <div class="row">
+      <button id="btnHot">Show top hotspots (current layer)</button>
+      <button id="btnClearHot">Clear</button>
+    </div>
+
+    <div class="row"><b>Export current layer</b></div>
+    <div class="row exports">
+      <a id="exKmlScore" href="#">KML (arc score)</a>
+      <a id="exKmlRel" href="#">KML (level)</a>
+      <a id="exGeo" href="#">GeoJSON</a>
+      <a id="exCsv" href="#">CSV (all layers)</a>
+    </div>
+
+    <div class="row"><b>Sessions</b> <button id="btnNewSess">Start new drive</button></div>
+    <div id="sessList"></div>
+  </div>
+</div>
+
+<script src="/static/vendor/leaflet.js"></script>
+<script>
+if (!window.L) document.write('<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>');
+</script>
+<script src="/static/app.js"></script>
+</body>
+</html>
