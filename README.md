@@ -12,13 +12,15 @@ on the Pi's touchscreen.
 - Turns the Pi's own screen off while measuring (the display radiates 60 Hz-locked noise)
 - `--sim` mode: a fake drive past a fake bad pole, no hardware needed
 
-Quick start on a Pi 5 (Raspberry Pi OS 64-bit):
+Install the latest release on a Pi 5 (Raspberry Pi OS 64-bit):
 
 ```bash
-git clone https://github.com/KC9oXP/rfi-heatmap ~/rfi-heatmap
-cd ~/rfi-heatmap && bash install.sh
+curl -fsSL https://raw.githubusercontent.com/KC9oXP/rfi-heatmap/main/tools/install-latest.sh | bash
 python3 -m rfi_heatmap --sim      # try it, then open http://<pi>:8080/spot
 ```
+
+Or track development with git: `git clone https://github.com/KC9oXP/rfi-heatmap ~/rfi-heatmap && bash ~/rfi-heatmap/install.sh`.
+Releases and changes: see [Releases](https://github.com/KC9oXP/rfi-heatmap/releases) and `CHANGELOG.md`.
 
 73 de KC9OXP
 

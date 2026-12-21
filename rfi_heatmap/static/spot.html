@@ -347,7 +347,8 @@ document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const e 
 document.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => { const e = $(b.dataset.dn); e.scrollBy({ top: e.clientHeight * 0.8 }); });
 $("bList").onclick = () => { drawSpots(); $("ovList").classList.remove("hidden"); };
 $("bExit").onclick = () => { if (confirm("Close the survey screen? (receivers keep running)")) { fetch("/api/exit-ui", { method: "POST" }).catch(() => {}); setTimeout(() => window.close(), 300); } };
-$("bMore").onclick = () => { $("ovMore").classList.remove("hidden"); loadSurveys(); };
+$("bMore").onclick = () => { $("ovMore").classList.remove("hidden"); loadSurveys();
+  $("verLine").textContent = `rfi-heatmap v${S.version || "?"} · github.com/KC9oXP/rfi-heatmap`; };
 async function loadSurveys() {
   const r = await fetch("/api/sessions").then(r => r.json());
   $("survList").innerHTML = r.sessions.filter(s => s.n || s.spots || s.id === r.current).map(s =>
@@ -444,7 +445,7 @@ function connect() {
   ws.onclose = () => { $("cdot").classList.remove("ok"); $("stxt").textContent = "receiver app not running – retrying…"; setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.type === "hello") { S.layers = m.layers; buildLive(); loadSpots(true); }
+    if (m.type === "hello") { S.version = m.version; S.layers = m.layers; buildLive(); loadSpots(true); }
     else if (m.type === "meas") { S.latest[m.ch] = m; updateLive(m.ch); }
     else if (m.type === "layers") { S.layers = m.layers; buildLive(); drawSpots(); }
     else if (m.type === "status") { onStatus(m); }

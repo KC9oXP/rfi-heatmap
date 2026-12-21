@@ -25,6 +25,7 @@ from aiohttp import WSMsgType, web
 from . import gps as gpsmod
 from .channels import build_channels
 from .store import Store
+from . import __version__
 
 log = logging.getLogger("rfi")
 HERE = Path(__file__).parent
@@ -275,7 +276,7 @@ class App:
         ws = web.WebSocketResponse(heartbeat=15)
         await ws.prepare(req)
         self.clients.add(ws)
-        await ws.send_str(json.dumps({"type": "hello", "layers": self.layers(),
+        await ws.send_str(json.dumps({"type": "hello", "version": __version__, "layers": self.layers(),
                                       "session": self.store.session, "sim": self.sim,
                                       "baselines": self.baselines}))
         try:
@@ -501,6 +502,7 @@ def main():
     ap.add_argument("--sim", action="store_true", help="fake drive with synthetic signals, no hardware")
     ap.add_argument("--list", action="store_true", help="list attached SDRs and exit")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--version", action="version", version=f"rfi-heatmap {__version__}")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -526,7 +528,7 @@ def main():
         runner = web.AppRunner(wapp)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", int(w["port"])).start()
-        log.info("map: http://<pi-address>:%s/", w["port"])
+        log.info("rfi-heatmap %s  map: http://<pi-address>:%s/", __version__, w["port"])
         cert, key = os.path.expanduser(w.get("cert", "")), os.path.expanduser(w.get("key", ""))
         if w.get("https_port") and os.path.exists(cert) and os.path.exists(key):
             ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)

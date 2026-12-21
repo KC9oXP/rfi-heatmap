@@ -1,0 +1,26 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test detector
+        run: |
+          pip install numpy pyyaml aiohttp
+          python3 -m tests.test_dsp
+      - name: Build zip
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          grep -q "__version__ = \"$VER\"" rfi_heatmap/__init__.py || { echo "version mismatch"; exit 1; }
+          git archive --format=zip --prefix=rfi-heatmap/ -o rfi-heatmap.zip HEAD
+      - name: Release notes from CHANGELOG
+        run: awk "/^## ${GITHUB_REF_NAME}/{f=1;next} /^## /{f=0} f" CHANGELOG.md > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: rfi-heatmap.zip
+          body_path: notes.md
