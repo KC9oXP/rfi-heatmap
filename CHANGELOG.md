@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.5 — 2026-12-21
+- Geiger-counter clicks on the survey screen (🔊 next to ⌖): click rate follows the live arc score
+  of the receiver picked in the "colour" box. Keeps running with the screen off and across the
+  page reloads (kiosk browser allowed to play audio without a tap).
+
 ## v0.1.4 — 2026-12-21
 - Auto gain also turns the screen off (when "Screen off while measuring" is on), so the gain is
   set without the display's own noise. Shows the chosen gain when the screen comes back.

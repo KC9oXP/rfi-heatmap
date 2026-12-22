@@ -24,7 +24,7 @@ B="$(command -v chromium-browser || command -v chromium || true)"
 if [[ -n "$B" ]]; then
   exec "$B" --kiosk "$URL" --password-store=basic --noerrdialogs --disable-infobars \
        --disable-session-crashed-bubble --disable-features=Translate,TouchpadOverscrollHistoryNavigation \
-       --overscroll-history-navigation=0 --disable-pinch --touch-events=enabled --check-for-update-interval=31536000 \
+       --overscroll-history-navigation=0 --disable-pinch --touch-events=enabled --autoplay-policy=no-user-gesture-required --check-for-update-interval=31536000 \
        --user-data-dir="$HOME/.config/rfi-survey-browser"
 fi
 F="$(command -v firefox || command -v firefox-esr || true)"
@@ -40,6 +40,8 @@ user_pref("browser.gesture.pinch.in", "");
 user_pref("browser.gesture.pinch.out", "");
 user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("media.autoplay.default", 0);
+user_pref("media.autoplay.blocking_policy", 0);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);

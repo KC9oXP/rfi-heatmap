@@ -85,6 +85,9 @@ td:first-child, th:first-child { text-align:left; }
 #follow { position:absolute; left:10px; bottom:12px; z-index:1000; width:56px; height:56px; border-radius:50%; font-size:28px;
   background:rgba(34,42,54,.92); border:2px solid #39465a; }
 #follow.on { border-color:#1e90ff; color:#1e90ff; }
+#sound { position:absolute; left:76px; bottom:12px; z-index:1000; width:56px; height:56px; border-radius:50%; font-size:24px;
+  background:rgba(34,42,54,.92); border:2px solid #39465a; }
+#sound.on { border-color:var(--acc); }
 #autoBtn.on { background:#0c4a2a; border-color:var(--ok); color:#fff; font-weight:800; }
 #autoFt { flex:0 0 112px; }
 .leaflet-touch .leaflet-bar a { width:44px; height:44px; line-height:44px; font-size:24px; }
@@ -94,6 +97,7 @@ td:first-child, th:first-child { text-align:left; }
 <div id="wrap" style="position:relative">
   <div id="map"></div>
   <button id="follow" title="Keep me centred">⌖</button>
+  <button id="sound" title="Clicks: faster = higher arc score">🔇</button>
   <div id="panel">
     <div class="row" style="flex:0 0 auto"><div id="status" style="flex:1"><span class="dot" id="cdot"></span><span id="stxt">connecting…</span></div><button id="bX" title="Exit to desktop">✕ EXIT</button></div>
     <button id="measure"><div class="prog"></div><span id="mtxt">TAP MAP TO MEASURE</span></button>
@@ -460,7 +464,7 @@ function connect() {
     lastMsg = Date.now();
     const m = JSON.parse(ev.data);
     if (m.type === "hello") { S.version = m.version; S.layers = m.layers; buildLive(); loadSpots(true); }
-    else if (m.type === "meas") { S.latest[m.ch] = m; updateLive(m.ch); }
+    else if (m.type === "meas") { S.latest[m.ch] = m; updateLive(m.ch); if (m.ch === S.colorBy) clicker.value = clickValue(m); }
     else if (m.type === "layers") { S.layers = m.layers; buildLive(); drawSpots(); }
     else if (m.type === "status") { onStatus(m); }
     else if (m.type === "capture") onCapture(m);
@@ -505,6 +509,48 @@ let lastMsg = Date.now();
 setInterval(() => {
   if (Date.now() - lastMsg > 8000 && ws) { try { ws.close(); } catch (e) {} lastMsg = Date.now(); }
 }, 3000);
+
+// ---------------------------------------------------------------- Geiger clicks
+// Click rate follows the live arc score of the receiver in the "colour" box (sweep layers: dB over baseline).
+const clicker = {
+  ctx: null, on: false, value: 0, timer: null,
+  start() {
+    try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch (e) { return; }
+    this.on = true; clearTimeout(this.timer); this.loop();
+  },
+  stop() { this.on = false; clearTimeout(this.timer); },
+  loop() {
+    if (!this.on) return;
+    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+    const v = this.value;
+    if (v > 0.08) this.click(v);
+    const rate = 1 + v * 35, wait = -Math.log(1 - Math.random()) / rate;
+    this.timer = setTimeout(() => this.loop(), Math.min(1000, wait * 1000));
+  },
+  click(v) {
+    const c = this.ctx; if (!c) return;
+    const n = Math.floor(c.sampleRate * 0.004), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n / 5));
+    const src = c.createBufferSource(), g = c.createGain();
+    g.gain.value = 0.3 + 0.7 * v; src.buffer = buf; src.connect(g); g.connect(c.destination); src.start();
+  },
+};
+function clickValue(p) {
+  if (!p) return 0;
+  if (layerOf(p.ch).kind === "sweep") return p.rel != null ? Math.max(0, Math.min(1, p.rel / 20)) : 0;
+  return Math.max(0, Math.min(1, (p.score || 0) / 100));
+}
+function setSound(on) {
+  ls.set("sound", on);
+  $("sound").classList.toggle("on", on); $("sound").textContent = on ? "🔊" : "🔇";
+  on ? clicker.start() : clicker.stop();
+}
+$("sound").onclick = () => setSound(!clicker.on);
+if (ls.get("sound", false)) {
+  setSound(true);   // kiosk launcher allows audio without a tap, so it survives the page reloads
+  // if the browser still wants a tap first, the first touch anywhere starts it
+  document.addEventListener("pointerdown", () => { if (ls.get("sound", false)) clicker.start(); }, { once: true });
+}
 
 // ---------------------------------------------------------------- GPS follow + auto-measure
 function setMeasureText() {
