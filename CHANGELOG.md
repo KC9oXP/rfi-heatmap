@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.2 — 2026-12-21
+- Fix: map stopped following GPS / AUTO stopped after the first measurement. The screen is now
+  powered down with `wlopm` (panel off, window kept) instead of removing the display output,
+  which left the kiosk browser frozen. Falls back to wlr-randr if wlopm is missing.
+- Page forces a redraw when the screen wakes; follow-me no longer depends on animations;
+  live link auto-reconnects if it goes quiet
+
 ## v0.1.1 — 2026-12-21
 - ✕ EXIT button on the main survey screen (top right); exit now closes the kiosk browser
   reliably whichever browser (Chromium or Firefox) the desktop icon opened

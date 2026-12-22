@@ -15,5 +15,6 @@ else
   echo "nothing to update from (no git checkout, no ~/rfi-heatmap.zip)"
 fi
 chmod +x "$APP"/tools/*.sh 2>/dev/null
+command -v wlopm >/dev/null || sudo -n apt-get install -y wlopm >/dev/null 2>&1 || true
 bash "$APP/tools/install-desktop.sh"
 sudo -n systemctl start rfi-heatmap && echo INSTALLED-OK

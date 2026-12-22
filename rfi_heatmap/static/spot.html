@@ -304,6 +304,7 @@ function onCapture(m) {
   } else {
     S.busy = false; btn.classList.remove("busy"); prog.style.width = "0";
     if (gpsOk() && pinMarker) { map.removeLayer(pinMarker); pinMarker = null; S.pin = null; }
+    wake();
     setMeasureText();
   }
 }
@@ -452,6 +453,7 @@ function connect() {
   ws.onopen = () => $("cdot").classList.add("ok");
   ws.onclose = () => { $("cdot").classList.remove("ok"); $("stxt").textContent = "receiver app not running – retrying…"; setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
+    lastMsg = Date.now();
     const m = JSON.parse(ev.data);
     if (m.type === "hello") { S.version = m.version; S.layers = m.layers; buildLive(); loadSpots(true); }
     else if (m.type === "meas") { S.latest[m.ch] = m; updateLive(m.ch); }
@@ -471,13 +473,33 @@ function onStatus(m) {
   if (g.ok) {
     if (!meMarker) meMarker = L.marker([g.lat, g.lon], { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 3000 }).addTo(map);
     else meMarker.setLatLng([g.lat, g.lon]);
-    if (S.follow && Date.now() - gesture.lastMulti > 3000) map.panTo([g.lat, g.lon], { animate: true, duration: 0.4 });
+    if (S.follow && Date.now() - gesture.lastMulti > 3000) map.setView([g.lat, g.lon], map.getZoom(), { animate: false });
     autoTick(g);
   } else if (S.autoOn) { $("autoBtn").textContent = "AUTO: NO GPS"; }
   if (!S.busy) setMeasureText();
   for (const id in (m.ch || {})) updateLive(id);
   renderGain();
 }
+// ---------------------------------------------------------------- redraw after the screen wakes
+function wake() {
+  // the panel was powered down for the measurement: make sure the page repaints
+  [100, 600, 1500].forEach(ms => setTimeout(() => {
+    map.invalidateSize({ animate: false });
+    const g = S.status.gps || {};
+    if (S.follow && g.ok) map.setView([g.lat, g.lon], map.getZoom(), { animate: false });
+    drawSpots();
+    document.body.style.transform = "translateZ(0)";
+    requestAnimationFrame(() => { document.body.style.transform = ""; });
+  }, ms));
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+window.addEventListener("focus", wake);
+// if the live link goes quiet, reconnect (and the page re-syncs on hello)
+let lastMsg = Date.now();
+setInterval(() => {
+  if (Date.now() - lastMsg > 8000 && ws) { try { ws.close(); } catch (e) {} lastMsg = Date.now(); }
+}, 3000);
+
 // ---------------------------------------------------------------- GPS follow + auto-measure
 function setMeasureText() {
   if (S.busy) return;

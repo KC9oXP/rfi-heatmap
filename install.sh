@@ -20,6 +20,7 @@ sudo apt-get install -y git cmake build-essential pkg-config libusb-1.0-0-dev op
   python3-numpy python3-yaml python3-aiohttp \
   python3-soapysdr soapysdr-tools libsoapysdr-dev \
   soapysdr-module-airspy soapysdr-module-hackrf hackrf airspy
+sudo apt-get install -y wlopm wlr-randr 2>/dev/null || true
 
 # --------------------------------------------------------------------------
 say "RTL-SDR Blog driver (needed for the RTL-SDR v4 / R828D)"

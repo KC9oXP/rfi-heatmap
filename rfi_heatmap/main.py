@@ -188,10 +188,29 @@ class App:
                             self._screen_out = ln.split()[0]
                             break
             out_name = getattr(self, "_screen_out", None)
-        if out_name:
-            ok = await self._wlr("--output", out_name, "--on" if on else "--off")
-            return ok is not None
-        return False
+        if not out_name:
+            return False
+        # Prefer DPMS-style power off (wlopm): the panel stops being driven (no radiated noise)
+        # but the output stays, so the kiosk window keeps drawing and redraws when it wakes.
+        # Removing the output (wlr-randr --off) makes the browser stop repainting.
+        if shutil.which("wlopm"):
+            ok = await self._run(["wlopm", "--on" if on else "--off", out_name])
+            if ok:
+                return True
+        ok = await self._wlr("--output", out_name, "--on" if on else "--off")
+        return ok is not None
+
+    async def _run(self, cmd):
+        try:
+            p = await asyncio.create_subprocess_exec(*cmd, env=self._wl_env(),
+                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            _, err = await asyncio.wait_for(p.communicate(), 5)
+            if p.returncode != 0:
+                log.warning("%s: %s", " ".join(cmd), err.decode(errors="ignore").strip())
+            return p.returncode == 0
+        except (OSError, asyncio.TimeoutError) as e:
+            log.warning("%s: %s", cmd[0], e)
+            return False
 
     async def run_capture(self, secs, lat, lon, note, blank=True):
         """Collect `secs` of results from every receiver, summarise, save one spot."""
