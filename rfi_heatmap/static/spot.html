@@ -157,8 +157,8 @@ const ls = { get(k, d) { try { const v = localStorage.getItem("spot_" + k); retu
              set(k, v) { try { localStorage.setItem("spot_" + k, JSON.stringify(v)); } catch (e) {} } };
 const S = { layers: [], latest: {}, status: {}, spots: [], pin: null, secs: ls.get("secs", 5), busy: false,
             colorBy: ls.get("colorBy", null), auto: ls.get("auto", true), session: null, sel: null,
-            blank: ls.get("blank", true), follow: ls.get("follow", true), autoOn: false,
-            autoFt: ls.get("autoFt", 250), lastAuto: null };
+            blank: ls.get("blank", true), follow: ls.get("follow", true), autoOn: ls.get("autoOn", false),
+            autoFt: ls.get("autoFt", 250), lastAuto: ls.get("lastAuto", null) };
 
 function turbo(x) { x = Math.max(0, Math.min(1, x));
   const c = (o) => Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(4 * x - o))));
@@ -285,7 +285,7 @@ function measure(tapLatLng) {
   else if (gpsOk()) { lat = null; lon = null; }                          // server uses mid-measurement GPS
   else if (S.pin) { lat = S.pin.lat; lon = S.pin.lng; }
   else return toast("No GPS yet: tap the map where you are");
-  if (!tapLatLng && gpsOk()) { const g = S.status.gps; S.lastAuto = [g.lat, g.lon]; }
+  if (!tapLatLng && gpsOk()) { const g = S.status.gps; S.lastAuto = [g.lat, g.lon]; ls.set("lastAuto", S.lastAuto); }
   send({ type: "measure", secs: S.secs, lat, lon, blank: S.blank });
 }
 $("measure").onclick = () => measure();
@@ -461,6 +461,7 @@ function connect() {
     else if (m.type === "layers") { S.layers = m.layers; buildLive(); drawSpots(); }
     else if (m.type === "status") { onStatus(m); }
     else if (m.type === "capture") onCapture(m);
+    else if (m.type === "screen_back") { location.reload(); }
     else if (m.type === "spot") { S.spots.push(m.spot); S.sel = m.spot.id; drawSpots(); toast(`Spot #${S.spots.length} saved: ${spotText(m.spot)}`); }
     else if (m.type === "spot_deleted") { S.spots = S.spots.filter(s => s.id !== m.id); drawSpots(); }
     else if (m.type === "baseline_set") toast(`Baseline set on ${Object.keys(m.values).length} receiver(s)`);
@@ -526,8 +527,10 @@ $("autoFt").onchange = (e) => {
   } else S.autoFt = Number(e.target.value);
   ls.set("autoFt", S.autoFt); fillFt(); S.lastAuto = null;
 };
+function setAutoUi() { $("autoBtn").classList.toggle("on", S.autoOn); $("autoBtn").textContent = S.autoOn ? "AUTO: ON" : "AUTO: OFF"; }
+setAutoUi();
 $("autoBtn").onclick = () => {
-  S.autoOn = !S.autoOn; S.lastAuto = null;
+  S.autoOn = !S.autoOn; S.lastAuto = null; ls.set("autoOn", S.autoOn); ls.set("lastAuto", null);
   $("autoBtn").classList.toggle("on", S.autoOn);
   $("autoBtn").textContent = S.autoOn ? "AUTO: ON" : "AUTO: OFF";
   if (S.autoOn && !gpsOk()) toast("AUTO needs GPS. It will start when GPS has a fix.");

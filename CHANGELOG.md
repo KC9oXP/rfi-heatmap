@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.3 — 2026-12-21
+- Screen-off while measuring is back on `wlr-randr` (output off), which is what actually removes
+  the panel's 60 Hz noise. `wlopm` is not used: the official DSI panel ignores it and it left the
+  desktop believing the screen was off, freezing the kiosk page.
+- The survey page reloads itself as soon as the screen comes back, so it can't stay frozen.
+  AUTO on/off and its distance counter survive the reload.
+- Screen is forced on at app start. Optional `screen: {method: backlight | none}` in config.
+- Version number shown in the status line and under MORE (was missing).
+
 ## v0.1.2 — 2026-12-21
 - Fix: map stopped following GPS / AUTO stopped after the first measurement. The screen is now
   powered down with `wlopm` (panel off, window kept) instead of removing the display output,

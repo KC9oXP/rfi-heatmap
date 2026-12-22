@@ -190,21 +190,29 @@ class App:
             out_name = getattr(self, "_screen_out", None)
         if not out_name:
             return False
-        # Prefer DPMS-style power off (wlopm): the panel stops being driven (no radiated noise)
-        # but the output stays, so the kiosk window keeps drawing and redraws when it wakes.
-        # Removing the output (wlr-randr --off) makes the browser stop repainting.
-        if shutil.which("wlopm"):
-            ok = await self._run(["wlopm", "--on" if on else "--off", out_name])
-            if ok:
-                return True
+        # wlr-randr output off: proven to remove the panel's 60 Hz noise. (wlopm/DPMS is ignored
+        # by the official DSI panel and leaves the compositor thinking the screen is off.)
+        # The page reloads itself when the screen comes back, so the browser can't stay frozen.
+        method = self.cfg.get("screen", {}).get("method", "output")
+        if method == "none":
+            return False
+        if method == "backlight":
+            return await self._backlight(on)
         ok = await self._wlr("--output", out_name, "--on" if on else "--off")
         return ok is not None
 
-    async def _run(self, cmd):
+    async def _backlight(self, on: bool):
+        import glob
+        ok = False
+        for d in glob.glob("/sys/class/backlight/*"):
+            ok = await self._run(["sudo", "-n", "tee", f"{d}/bl_power"], stdin=b"0\n" if on else b"1\n") or ok
+        return ok
+
+    async def _run(self, cmd, stdin=None):
         try:
-            p = await asyncio.create_subprocess_exec(*cmd, env=self._wl_env(),
+            p = await asyncio.create_subprocess_exec(*cmd, env=self._wl_env(), stdin=asyncio.subprocess.PIPE,
                                                      stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-            _, err = await asyncio.wait_for(p.communicate(), 5)
+            _, err = await asyncio.wait_for(p.communicate(stdin), 5)
             if p.returncode != 0:
                 log.warning("%s: %s", " ".join(cmd), err.decode(errors="ignore").strip())
             return p.returncode == 0
@@ -240,6 +248,8 @@ class App:
             self.capture = None
             if blanked:
                 await self.screen(True)
+                await asyncio.sleep(0.8)
+                await self.broadcast({"type": "screen_back"})
         if lat is None and fixes:
             # position from the middle of the measurement (you keep driving while it measures)
             lat, lon, _ = fixes[len(fixes) // 2]
@@ -451,6 +461,19 @@ class App:
                 tasks.append(gpsmod.gpsd_client(self.hub, g["gpsd"].get("host", "127.0.0.1"),
                                                 int(g["gpsd"].get("port", 2947))))
         self._tasks = [asyncio.create_task(t) for t in tasks]
+        if not self.sim:
+            asyncio.create_task(self._screen_startup())
+
+    async def _screen_startup(self):
+        await asyncio.sleep(2)
+        if shutil.which("wlopm"):
+            out = await self._wlr()   # find output name
+            await self.screen(True)
+            for ln in (out or "").splitlines():
+                if ln and not ln[0].isspace():
+                    await self._run(["wlopm", "--on", ln.split()[0]])
+        else:
+            await self.screen(True)
 
     def make_web(self):
         @web.middleware
