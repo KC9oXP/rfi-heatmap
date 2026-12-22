@@ -141,6 +141,7 @@ td:first-child, th:first-child { text-align:left; }
     <div class="row" style="margin-bottom:8px"><button id="bMapMode">Satellite / streets</button><button id="bNew">Start new survey</button></div>
     <div class="row" style="margin-bottom:8px"><button id="bReload">Reload</button><button id="bExit" style="border-color:var(--bad);color:var(--bad)">Exit to desktop</button></div>
     <div class="hint" style="margin-bottom:8px">Exports land in ~/Downloads on the Pi.</div>
+    <div class="hint" id="verLine" style="margin-bottom:8px"></div>
     <div style="font-weight:800;margin:6px 0">Surveys (tap to open; new spots go into the open one)</div>
     <div id="survList"></div>
   </div><div class="oarrows"><button data-up="moreScroll">▲</button><button data-dn="moreScroll">▼</button></div></div>
@@ -357,7 +358,7 @@ function exitUi() {
 $("bExit").onclick = exitUi;
 $("bX").onclick = exitUi;
 $("bMore").onclick = () => { $("ovMore").classList.remove("hidden"); loadSurveys();
-  $("verLine").textContent = `rfi-heatmap v${S.version || "?"} · github.com/KC9oXP/rfi-heatmap`; };
+  const vl = $("verLine"); if (vl) vl.textContent = `rfi-heatmap v${S.version || "?"} · github.com/KC9oXP/rfi-heatmap`; };
 async function loadSurveys() {
   const r = await fetch("/api/sessions").then(r => r.json());
   $("survList").innerHTML = r.sessions.filter(s => s.n || s.spots || s.id === r.current).map(s =>
@@ -469,7 +470,7 @@ function connect() {
 function onStatus(m) {
   S.status = m; S.session = m.session;
   const g = m.gps || {};
-  $("stxt").textContent = `survey ${m.session} · ${S.spots.length} spots · GPS ${g.ok ? "OK (" + g.src + ")" : "off – tap map for location"}`;
+  $("stxt").textContent = `v${S.version || "?"} · survey ${m.session} · ${S.spots.length} spots · GPS ${g.ok ? "OK (" + g.src + (g.age != null ? ", " + g.age + "s" : "") + ")" : "off – tap map for location"}`;
   if (g.ok) {
     if (!meMarker) meMarker = L.marker([g.lat, g.lon], { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 3000 }).addTo(map);
     else meMarker.setLatLng([g.lat, g.lon]);
