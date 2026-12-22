@@ -432,7 +432,10 @@ function buildGain(rx) {
       const sl = d.querySelector("input.ov");
       const bump = (k) => { const v = Math.min(g.overall.max, Math.max(g.overall.min, Number(sl.value) + 3 * k)); sl.value = v; send({ type: "gain", ch: id, value: v }); };
       d.querySelector(".dn").onclick = () => bump(-1); d.querySelector(".up").onclick = () => bump(1);
-      d.querySelector(".auto").onclick = () => send({ type: "autogain", ch: id });
+      d.querySelector(".auto").onclick = () => {
+        send({ type: "autogain", ch: id, blank: S.blank });
+        if (S.blank) toast("Auto gain: screen goes dark for ~10 s");
+      };
       hook(sl, v => send({ type: "gain", ch: id, value: Number(v) }), v => d.querySelector(".val").textContent = fmt(v, 1) + " dB");
     }
     d.querySelectorAll(".el").forEach(row => { const sl = row.querySelector("input");
@@ -462,6 +465,7 @@ function connect() {
     else if (m.type === "status") { onStatus(m); }
     else if (m.type === "capture") onCapture(m);
     else if (m.type === "screen_back") { location.reload(); }
+    else if (m.type === "autogain_done") { ls.set("lastToast", `Auto gain set: ${m.gain != null ? m.gain.toFixed(1) + " dB" : "done"}`); toast(ls.get("lastToast", "")); }
     else if (m.type === "spot") { S.spots.push(m.spot); S.sel = m.spot.id; drawSpots(); toast(`Spot #${S.spots.length} saved: ${spotText(m.spot)}`); }
     else if (m.type === "spot_deleted") { S.spots = S.spots.filter(s => s.id !== m.id); drawSpots(); }
     else if (m.type === "baseline_set") toast(`Baseline set on ${Object.keys(m.values).length} receiver(s)`);
@@ -564,6 +568,7 @@ async function loadSpots(recenter) {
 }
 map.on("moveend", () => { const c = map.getCenter(); ls.set("center", [c.lat, c.lng]); ls.set("zoom", map.getZoom()); });
 connect();
+setTimeout(() => { const t = ls.get("lastToast", null); if (t) { toast(t); ls.set("lastToast", null); } }, 1200);
 </script>
 </body>
 </html>

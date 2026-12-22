@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.4 — 2026-12-21
+- Auto gain also turns the screen off (when "Screen off while measuring" is on), so the gain is
+  set without the display's own noise. Shows the chosen gain when the screen comes back.
+
 ## v0.1.3 — 2026-12-21
 - Screen-off while measuring is back on `wlr-randr` (output off), which is what actually removes
   the panel's 60 Hz noise. `wlopm` is not used: the official DSI panel ignores it and it left the

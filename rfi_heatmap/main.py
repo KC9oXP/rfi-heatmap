@@ -287,6 +287,38 @@ class App:
         await self.broadcast({"type": "spot", "spot": {"id": sid, "t": t0, "secs": secs, "lat": lat, "lon": lon,
                                                        "note": note, "data": data}})
 
+    def sim_screenless(self):
+        return False
+
+    async def run_autogain(self, ch):
+        """Auto gain with the screen off, so the display's own noise doesn't set the gain."""
+        if self.capture or getattr(self, "_autogain_busy", False):
+            ch.command({"op": "auto"})
+            return
+        self._autogain_busy = True
+        blanked = False
+        try:
+            await self.broadcast({"type": "capture", "state": "start", "secs": 12, "t": time.time(),
+                                  "blank": True, "what": "autogain"})
+            await asyncio.sleep(0.4)
+            blanked = await self.screen(False)
+            await asyncio.sleep(1.5 if blanked else 0)       # let the switch-off transient pass
+            ch.command({"op": "auto"})
+            await asyncio.sleep(1.0)
+            t_end = time.time() + 30
+            while time.time() < t_end and ch.ginfo.get("auto"):
+                await asyncio.sleep(0.5)
+        finally:
+            self._autogain_busy = False
+            if blanked:
+                await self.screen(True)
+                await asyncio.sleep(0.8)
+                await self.broadcast({"type": "screen_back"})
+            else:
+                await self.broadcast({"type": "capture", "state": "done"})
+            g = (ch.ginfo.get("overall") or {}).get("val")
+            await self.broadcast({"type": "autogain_done", "ch": ch.id, "gain": g})
+
     def set_baseline(self, layer=None):
         done = {}
         for lid, h in self.hist.items():
@@ -343,7 +375,10 @@ class App:
                     ch = self.by_id.get(str(msg.get("ch", "")).split(":")[0])
                     if ch:
                         if typ == "autogain":
-                            ch.command({"op": "auto"})
+                            if msg.get("blank") and not self.sim_screenless():
+                                asyncio.create_task(self.run_autogain(ch))
+                            else:
+                                ch.command({"op": "auto"})
                         else:
                             ch.command({"op": "set", "value": msg.get("value"), "element": msg.get("element")})
                 elif typ == "measure":
