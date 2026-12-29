@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=RFI Heat Map
+Comment=Find power-line arcing with SDR receivers
+Exec=rfi-heatmap --desktop
+Icon=rfi-heatmap
+Terminal=true
+Categories=HamRadio;Utility;
+Actions=simulator;
+
+[Desktop Action simulator]
+Name=Simulator (no receiver needed)
+Exec=rfi-heatmap --desktop --sim

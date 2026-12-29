@@ -16,7 +16,11 @@ import shutil
 import ssl
 import statistics
 import subprocess
+import sys
+import threading
 import time
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 import yaml
@@ -30,6 +34,11 @@ from . import __version__
 log = logging.getLogger("rfi")
 HERE = Path(__file__).parent
 STATIC = HERE / "static"
+FROZEN = getattr(sys, "frozen", False)      # running from the Windows package or the AppImage
+if FROZEN:
+    # use the SDR drivers and HackRF tools shipped inside the package
+    os.environ["SOAPY_SDR_PLUGIN_PATH"] = os.path.join(sys._MEIPASS, "soapy-modules")
+    os.environ["PATH"] = sys._MEIPASS + os.pathsep + os.environ.get("PATH", "")
 
 
 class App:
@@ -413,6 +422,8 @@ class App:
     async def exit_ui(self, req):
         # close the kiosk browser opened by tools/rfi-launch.sh (receivers keep running)
         killed = []
+        if not shutil.which("pkill"):       # Windows: the page is an ordinary browser tab
+            return web.json_response({"ok": True, "closed": killed})
         for pat in ("rfi-survey-browser", "rfi-kiosk", "kiosk.*localhost:8080", "app=http://localhost:8080"):
             r = subprocess.run(["pkill", "-f", pat], check=False)
             if r.returncode == 0:
@@ -566,6 +577,11 @@ DEFAULTS = {
 def list_devices():
     try:
         import SoapySDR
+        SoapySDR.loadModules()
+        drv = {os.path.basename(m).lower() for m in SoapySDR.listModules()}
+        known = ("rtlsdr", "airspyhf", "airspy", "hackrf", "sdrplay")
+        have = [k for k in known if any(k + "support." in m for m in drv)]
+        print("SDR drivers:", ", ".join(have) or "none")
         devs = SoapySDR.Device.enumerate()
         print(f"SoapySDR found {len(devs)} device(s):")
         for d in devs:
@@ -576,8 +592,44 @@ def list_devices():
         print("SoapySDR python module not installed (run install.sh)")
     if shutil.which("hackrf_info"):
         out = subprocess.run(["hackrf_info"], capture_output=True, text=True).stdout
+        print("HackRF tools:", "OK" if "version" in out else "installed but not working")
         sers = [ln.split(":")[1].strip() for ln in out.splitlines() if "Serial number" in ln]
         print("HackRF serials (for the sweep channel):", sers or "none")
+
+
+def example_config() -> Path | None:
+    for d in (Path(getattr(sys, "_MEIPASS", HERE)), HERE.parent):
+        if (d / "config.example.yaml").exists():
+            return d / "config.example.yaml"
+    return None
+
+
+def open_browser(url):
+    """Open the page once the server answers."""
+    for _ in range(60):
+        if is_running(url):
+            break
+        time.sleep(0.5)
+    # a bundled app must not hand its own libraries to the system browser
+    saved = os.environ.get("LD_LIBRARY_PATH")
+    orig = os.environ.get("LD_LIBRARY_PATH_ORIG")
+    if FROZEN and sys.platform != "win32":
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if orig:
+            os.environ["LD_LIBRARY_PATH"] = orig
+    try:
+        webbrowser.open(url)
+    finally:
+        if saved is not None:
+            os.environ["LD_LIBRARY_PATH"] = saved
+
+
+def is_running(url):
+    try:
+        with urllib.request.urlopen(url, timeout=2) as r:
+            return b"RFI" in r.read()
+    except OSError:
+        return False
 
 
 def main():
@@ -585,17 +637,26 @@ def main():
     ap.add_argument("-c", "--config", default=str(Path.home() / "rfi-heatmap" / "config.yaml"))
     ap.add_argument("--sim", action="store_true", help="fake drive with synthetic signals, no hardware")
     ap.add_argument("--list", action="store_true", help="list attached SDRs and exit")
+    ap.add_argument("--desktop", action="store_true",
+                    help="create a config on first use and open the survey page in the browser")
+    ap.add_argument("--port", type=int, help="web port (default: from the config, else 8080)")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--version", action="version", version=f"rfi-heatmap {__version__}")
     a = ap.parse_args()
+    if FROZEN and len(sys.argv) == 1:       # double-clicked
+        a.desktop = True
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if a.list:
         list_devices()
         return
+    if a.desktop and not a.sim and not os.path.exists(a.config) and example_config():
+        Path(a.config).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(example_config(), a.config)
+        log.info("created %s - edit it to match your receivers (see --list)", a.config)
     user = {}
     if os.path.exists(a.config):
-        with open(a.config) as fh:
+        with open(a.config, encoding="utf-8") as fh:
             user = yaml.safe_load(fh) or {}
     elif not a.sim:
         raise SystemExit(f"config not found: {a.config}")
@@ -604,6 +665,16 @@ def main():
         cfg["channels"] = [{"id": "hf", "name": "HF 3.3 MHz", "freq": 3.3e6},
                            {"id": "vhf", "name": "VHF 140 MHz", "freq": 140e6},
                            {"id": "uhf", "name": "UHF 432 MHz", "freq": 432e6}]
+    if a.port:
+        cfg["web"]["port"] = a.port
+    if a.desktop:
+        url = f"http://localhost:{cfg['web']['port']}/spot"
+        if is_running(url):
+            log.info("already running - opening %s", url)
+            open_browser(url)
+            return
+        threading.Thread(target=open_browser, args=(url,), daemon=True).start()
+        log.info("close this window to stop rfi-heatmap")
     app = App(cfg, a.sim)
     wapp = app.make_web()
     w = cfg["web"]
@@ -626,6 +697,11 @@ def main():
         asyncio.run(run())
     except KeyboardInterrupt:
         pass
+    except OSError as e:
+        log.error("could not start: %s (is port %s already in use? try --port 8081)", e, w["port"])
+        if a.desktop and sys.stdin and sys.stdin.isatty():
+            input("Press Enter to close. ")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

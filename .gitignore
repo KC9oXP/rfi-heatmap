@@ -11,3 +11,8 @@ key.pem
 *.cs16
 *.cf32
 rfi-data/
+
+# build output
+/build/
+/dist/
+/releases/

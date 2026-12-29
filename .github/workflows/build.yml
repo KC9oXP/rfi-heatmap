@@ -1,0 +1,158 @@
+# Push to main (or a pull request): build and test every package.
+# Push a version tag (v1.2.3): the same, then publish them on the Releases page.
+# Nothing is published unless every job passes.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests and source zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"      # what Raspberry Pi OS Bookworm has
+      - run: pip install numpy pyyaml aiohttp
+      - run: python -m tests.test_dsp
+      - name: Version, changelog and tag agree
+        run: |
+          VER="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' rfi_heatmap/__init__.py)"
+          grep -q "^## v$VER " CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## v$VER' section"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$VER" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $VER"; exit 1
+          fi
+      # keep this exact name: tools/install-latest.sh downloads it
+      - run: git archive --format=zip --prefix=rfi-heatmap/ -o rfi-heatmap.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-source
+          path: rfi-heatmap.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer and portable zip
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the zip
+        shell: powershell
+        run: .\packaging\windows\build.ps1
+      - name: Install, test, uninstall
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $Setup = (Get-Item -Path '.\releases\*-setup.exe').FullName
+          $Dir = Join-Path $env:LOCALAPPDATA 'Programs\rfi-heatmap'
+          $P = Start-Process -FilePath $Setup -ArgumentList '/S' -Wait -PassThru
+          if ($P.ExitCode -ne 0) { throw "installer exit code $($P.ExitCode)" }
+          & "$env:LOCALAPPDATA\rfi-heatmap-build\env\python.exe" packaging\smoke_test.py --drivers "$Dir\rfi-heatmap.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'smoke test failed' }
+          # _?= makes the uninstaller run in place, so -Wait really waits (it then can't delete itself)
+          $P = Start-Process -FilePath "$Dir\uninstall.exe" -ArgumentList '/S', "_?=$Dir" -Wait -PassThru
+          if ($P.ExitCode -ne 0) { throw "uninstaller exit code $($P.ExitCode)" }
+          if (Test-Path -LiteralPath "$Dir\rfi-heatmap.exe") { throw 'uninstall left the app behind' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows
+          path: |
+            releases/*.exe
+            releases/*.zip
+          if-no-files-found: error
+
+  deb:
+    name: Linux .deb
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash packaging/linux/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-deb
+          path: releases/*.deb
+          if-no-files-found: error
+
+  deb-test:
+    name: Install .deb on ${{ matrix.image }}
+    needs: deb
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:24.04"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-deb
+          path: releases
+      - run: apt-get update && apt-get install -y ./releases/*.deb
+      - run: python3 packaging/smoke_test.py rfi-heatmap
+      - run: rfi-heatmap --list
+
+  appimage:
+    name: AppImage (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: packaging/environment.yml
+          cache-environment: true
+      - run: sudo apt-get update && sudo apt-get install -y desktop-file-utils
+      - shell: bash -leo pipefail {0}
+        run: bash packaging/linux/build-appimage.sh
+      - name: Test it outside the build environment
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 python3 packaging/smoke_test.py --drivers releases/*.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-appimage-${{ matrix.arch }}
+          path: releases/*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, windows, deb, deb-test, appimage]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: packages
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v h="## $GITHUB_REF_NAME " 'index($0, h) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          cat >> notes.md <<'EOF'
+
+          ### Which file?
+          | You have | Download |
+          |---|---|
+          | Windows 10/11 | `...-windows-x64-setup.exe`, or `...-portable.zip` to run without installing |
+          | Debian, Ubuntu | `rfi-heatmap_..._all.deb` |
+          | Other Linux PC | `...-x86_64.AppImage` |
+          | 64-bit ARM Linux | `...-aarch64.AppImage` |
+          | Raspberry Pi survey kiosk | the one-line installer in the README (it uses `rfi-heatmap.zip`) |
+          EOF
+          ls -l packages
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "rfi-heatmap $GITHUB_REF_NAME" --notes-file notes.md

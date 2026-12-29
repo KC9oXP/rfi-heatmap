@@ -19,6 +19,24 @@ curl -fsSL https://raw.githubusercontent.com/KC9oXP/rfi-heatmap/main/tools/insta
 python3 -m rfi_heatmap --sim      # try it, then open http://<pi>:8080/spot
 ```
 
+### Windows and desktop Linux
+
+Download from [Releases](https://github.com/KC9oXP/rfi-heatmap/releases/latest):
+
+- **Windows 10/11:** `…-setup.exe` (no admin rights needed), or unzip `…-portable.zip` and run `rfi-heatmap.exe`
+- **Debian / Ubuntu:** `sudo apt install ./rfi-heatmap_*_all.deb`
+- **Other Linux:** `chmod +x rfi-heatmap-*.AppImage`, then run it from a terminal
+
+It opens the survey page in your browser; close the program's window to stop it. Try
+`rfi-heatmap --desktop --sim` first, which needs no receiver. The config is `rfi-heatmap/config.yaml` in your home
+folder (created on first use) and survey data is in `rfi-data`. Run `rfi-heatmap --list` to see your receivers.
+
+- The Windows packages and AppImage include drivers for RTL-SDR, Airspy, Airspy HF+ and HackRF, but not SDRplay.
+- RTL-SDR dongles on Windows need the WinUSB driver, installed once with [Zadig](https://zadig.akeo.ie).
+- Screen-off while measuring, kiosk mode and start at boot are only on the Raspberry Pi install.
+
+To build the packages yourself, see [docs/BUILDING.md](docs/BUILDING.md).
+
 Or track development with git: `git clone https://github.com/KC9oXP/rfi-heatmap ~/rfi-heatmap && bash ~/rfi-heatmap/install.sh`.
 Releases and changes: see [Releases](https://github.com/KC9oXP/rfi-heatmap/releases) and `CHANGELOG.md`.
 
@@ -222,6 +240,7 @@ rfi_heatmap/main.py       web server + WebSocket
 rfi_heatmap/static/       phone map UI (Leaflet bundled for offline use)
 tools/analyze_iq.py       run the detector on recordings
 tests/test_dsp.py         synthetic-signal tests
+packaging/                Windows, .deb and AppImage builds
 ```
 
 ## Troubleshooting

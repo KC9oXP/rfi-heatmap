@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.6 — 2026-12-29
+- New packages: Windows installer (.exe) and portable (.zip), Linux .deb, and AppImage for x86_64
+  and 64-bit ARM. The Windows packages and AppImage include the RTL-SDR, Airspy, Airspy HF+ and HackRF
+  drivers. SDRplay is not included (its licence doesn't allow it).
+- `--desktop` creates a config on first use and opens the survey page; `--port` picks the web port.
+- `--list` also shows which SDR drivers are available.
+- Every push is built and tested; a release is published only if every package passes.
+- The Raspberry Pi install and update commands are unchanged.
+
 ## v0.1.5 — 2026-12-21
 - Geiger-counter clicks on the survey screen (🔊 next to ⌖): click rate follows the live arc score
   of the receiver picked in the "colour" box. Keeps running with the screen off and across the

@@ -1,0 +1,20 @@
+# Build environment for the bundled packages (Windows .exe/.zip and Linux AppImage).
+# Brings the SDR drivers too, so the packages work without installing SoapySDR.
+name: rfi-heatmap-build
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.13
+  - numpy
+  - libblas=*=*openblas
+  - pyyaml
+  - aiohttp
+  - pyinstaller
+  - soapysdr=0.8      # the driver modules below are built for 0.8
+  - soapysdr-module-rtlsdr
+  - soapysdr-module-airspy
+  - soapysdr-module-airspyhf
+  - soapysdr-module-hackrf
+  - rtl-sdr>=2.0.2      # first line with RTL-SDR Blog v4 support
+  - hackrf              # hackrf_sweep, hackrf_info
